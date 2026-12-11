@@ -1,0 +1,6 @@
+{
+  "name": "CyberForge AI",
+  "description": "Live website security scanner, TLS certificate & HTTP header analyzer, DNS auditor, AI security assistant, and PDF report generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

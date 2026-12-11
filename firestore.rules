@@ -1,0 +1,152 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         request.auth.token.email == 'nadungamage225@gmail.com' &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.plan in ['FREE', 'PRO'] &&
+             data.dailyScansUsed is int && data.dailyScansUsed >= 0 && data.dailyScansUsed <= 10000 &&
+             data.totalScans is int && data.totalScans >= 0 && data.totalScans <= 1000000 &&
+             data.lastScanDate is string && data.lastScanDate.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidScanRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.targetUrl is string && data.targetUrl.size() >= 4 && data.targetUrl.size() <= 500 &&
+             data.hostname is string && data.hostname.size() >= 1 && data.hostname.size() <= 253 &&
+             data.riskScore is int && data.riskScore >= 0 && data.riskScore <= 100 &&
+             data.riskLevel in ['LOW', 'MODERATE', 'HIGH', 'CRITICAL'] &&
+             data.tlsGrade in ['A+', 'A', 'B', 'C', 'F', 'NONE'] &&
+             data.tlsProtocol is string && data.tlsProtocol.size() <= 40 &&
+             data.headerScore is int && data.headerScore >= 0 && data.headerScore <= 100 &&
+             data.dnsScore is int && data.dnsScore >= 0 && data.dnsScore <= 100 &&
+             data.findingsCount is int && data.findingsCount >= 0 && data.findingsCount <= 200 &&
+             data.criticalCount is int && data.criticalCount >= 0 && data.criticalCount <= 200 &&
+             data.summary is string && data.summary.size() <= 1000 &&
+             data.highlights is list && data.highlights.size() <= 20 &&
+             (data.highlights.size() == 0 || data.highlights[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().plan == 'FREE' &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'plan',
+                         'dailyScansUsed', 'totalScans', 'lastScanDate',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'plan',
+                         'dailyScansUsed', 'totalScans', 'lastScanDate',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'updatedAt'])) ||
+                         (isOwner(userId) &&
+                          incoming().plan == existing().plan &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'dailyScansUsed', 'totalScans', 'lastScanDate', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /scans/{scanId} {
+        allow get: if isValidId(userId) && isValidId(scanId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isValidId(userId) &&
+                         isValidId(scanId) &&
+                         isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'targetUrl', 'hostname', 'riskScore', 'riskLevel',
+                           'tlsGrade', 'tlsProtocol', 'headerScore', 'dnsScore',
+                           'findingsCount', 'criticalCount', 'summary', 'highlights',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'targetUrl', 'hostname', 'riskScore', 'riskLevel',
+                           'tlsGrade', 'tlsProtocol', 'headerScore', 'dnsScore',
+                           'findingsCount', 'criticalCount', 'summary', 'highlights',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidScanRecord(incoming());
+
+        allow update: if isValidId(userId) &&
+                         isValidId(scanId) &&
+                         isOwner(userId) &&
+                         isValidScanRecord(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(scanId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /{path=**}/scans/{scanId} {
+      allow read: if isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated CyberForge AI user profile, plan tier, and daily scan quota tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (PII, owner/admin only)."
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["FREE", "PRO"],
+          "description": "SaaS subscription tier."
+        },
+        "dailyScansUsed": {
+          "type": "integer",
+          "description": "Number of scans performed on lastScanDate."
+        },
+        "totalScans": {
+          "type": "integer",
+          "description": "Total lifetime scans performed."
+        },
+        "lastScanDate": {
+          "type": "string",
+          "description": "UTC date string (YYYY-MM-DD) for daily quota tracking."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "plan",
+        "dailyScansUsed",
+        "totalScans",
+        "lastScanDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScanRecord": {
+      "title": "ScanRecord",
+      "description": "Saved live security scan result with TLS, HTTP headers, DNS posture, and risk score.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "targetUrl": {
+          "type": "string",
+          "description": "Normalized scanned URL."
+        },
+        "hostname": {
+          "type": "string",
+          "description": "Target domain hostname."
+        },
+        "riskScore": {
+          "type": "integer",
+          "description": "Computed security score from 0 to 100."
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["LOW", "MODERATE", "HIGH", "CRITICAL"],
+          "description": "Overall risk classification derived from real findings."
+        },
+        "tlsGrade": {
+          "type": "string",
+          "enum": ["A+", "A", "B", "C", "F", "NONE"],
+          "description": "TLS/HTTPS grade."
+        },
+        "tlsProtocol": {
+          "type": "string",
+          "description": "Negotiated TLS protocol (e.g., TLSv1.3)."
+        },
+        "headerScore": {
+          "type": "integer",
+          "description": "HTTP security headers score (0-100)."
+        },
+        "dnsScore": {
+          "type": "integer",
+          "description": "DNS security posture score (0-100)."
+        },
+        "findingsCount": {
+          "type": "integer",
+          "description": "Total issues or warnings detected."
+        },
+        "criticalCount": {
+          "type": "integer",
+          "description": "Count of critical/high severity findings."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Executive summary of scan results."
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Key finding titles for quick review and history rendering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of scan creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "userId",
+        "targetUrl",
+        "hostname",
+        "riskScore",
+        "riskLevel",
+        "tlsGrade",
+        "tlsProtocol",
+        "headerScore",
+        "dnsScore",
+        "findingsCount",
+        "criticalCount",
+        "summary",
+        "highlights",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Read-only marker document granting admin privileges to a UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Admin role label."
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user SaaS profile and daily scan quota state."
+    },
+    "/users/{userId}/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanRecord" },
+      "description": "Per-user security scan history subcollection."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin UID registry."
+    }
+  }
+}
